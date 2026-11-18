@@ -24,6 +24,7 @@ import {
   Sparkles,
   Tags,
   Users,
+  Workflow,
   X,
 } from 'lucide-react';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
@@ -32,6 +33,8 @@ import { useManuscriptStore } from '../../stores/manuscriptStore';
 import { useBookContextStore, resolveActiveBook } from '../../stores/bookContextStore';
 import { buildNbaLadder, type NbaId } from '../../lib/nba';
 import * as api from '../../ipc/api';
+import { useAudioRunStore, AUDIO_RUN_STAGES } from '../../stores/audioRunStore';
+import { usePublishRunStore } from '../../stores/publishRunStore';
 import type { ChapterRow } from '../../types/ast';
 import { cn, formatNumber } from '../../lib/utils';
 
@@ -106,6 +109,12 @@ export function DashboardOverlay() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(false);
   const [untagged, setUntagged] = useState<{ chapterId: number; chapterNumber: number; count: number } | null>(null);
+  const [pipeline, setPipeline] = useState<{
+    passed: number;
+    total: number;
+    currentLabel: string;
+    gated: Array<{ stage: string; label: string; score: number }>;
+  } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -170,6 +179,23 @@ export function DashboardOverlay() {
         }
       }
 
+      // Pipeline gate summary — same frozen command the Pipeline studio uses.
+      if (activeBook) {
+        try {
+          const ps = await api.intelPipelineStatus({ book_id: activeBook.id });
+          setPipeline({
+            passed: ps.summary.passed,
+            total: ps.summary.total_stages,
+            currentLabel: ps.stages.find((s) => s.stage === ps.summary.current_stage)?.label ?? 'the production line',
+            gated: ps.stages
+              .filter((s) => s.status === 'GATED' || s.status === 'BLOCKED')
+              .map((s) => ({ stage: s.stage, label: s.label, score: s.gate_score })),
+          });
+        } catch {
+          setPipeline(null);
+        }
+      }
+
       setData({
         books: books.length,
         chapters,
@@ -193,7 +219,7 @@ export function DashboardOverlay() {
   if (!open) return null;
 
   const goto = (
-    studio: 'novel' | 'audio' | 'video' | 'publish' | 'craft',
+    studio: 'novel' | 'audio' | 'video' | 'publish' | 'craft' | 'pipeline' | 'activity',
     intent?: { chapterId?: number; arm?: 'produce' | 'assemble' | 'publish' },
   ) => {
     useWorkspaceStore.getState().switchStudio(studio, intent);
@@ -246,6 +272,11 @@ export function DashboardOverlay() {
   const epubReady = data
     ? Object.values(data.coverage).some((c) => c.total > 0 && c.synth === c.total)
     : false;
+
+  // Real run state only — the client-run stores are the source of truth.
+  const audioRun = useAudioRunStore((s) => s.current);
+  const runCount =
+    useAudioRunStore((s) => s.history.length) + usePublishRunStore((s) => s.history.length);
 
   return (
     <div
@@ -331,6 +362,72 @@ export function DashboardOverlay() {
                   />
                 )}
               </div>
+
+              {/* What the system is doing right now — recorded run state only. */}
+              {(audioRun?.status === 'running' || runCount > 0) && (
+                <div className="rounded-lg border border-line bg-panel2 px-4 py-3 flex items-center gap-3" data-testid="dashboard-activity">
+                  {audioRun?.status === 'running' ? (
+                    <>
+                      <Loader2 size={13} className="animate-spin text-accent shrink-0" />
+                      <span className="text-2xs text-mut min-w-0">
+                        <span className="text-ink">Audio run</span> — {audioRun.chapterLabel},{' '}
+                        {AUDIO_RUN_STAGES.find((s) => audioRun.stages[s.id]?.status === 'running')?.label ?? 'stage in progress'}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Workflow size={13} className="text-mut shrink-0" />
+                      <span className="text-2xs text-mut min-w-0">
+                        {runCount} run{runCount === 1 ? '' : 's'} recorded — durations, outcomes and the decision
+                        ledger live in the{' '}
+                        <button
+                          type="button"
+                          className="text-ink underline underline-offset-2"
+                          onClick={() => goto('activity')}
+                        >
+                          Activity Center
+                        </button>
+                        .
+                      </span>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {/* Gates awaiting a human decision — real pipeline state. */}
+              {pipeline && (
+                <div data-testid="dashboard-attention">
+                  <div className="flex items-center gap-1.5 mb-2">
+                    <Workflow size={12} className="text-accent" />
+                    <span className="text-2xs font-semibold tracking-wider text-mut uppercase">
+                      Needs your decision
+                    </span>
+                  </div>
+                  {pipeline.gated.length > 0 ? (
+                    <div className="grid gap-2">
+                      {pipeline.gated.map((g) => (
+                        <button
+                          key={g.stage}
+                          type="button"
+                          onClick={() => goto('pipeline')}
+                          className="text-left rounded-lg border border-line bg-panel2 hover:bg-panel3 px-4 py-2.5 flex items-center gap-3 transition-colors"
+                        >
+                          <span className="w-1.5 h-1.5 rounded-full bg-accent shrink-0" aria-hidden />
+                          <span className="text-2xs min-w-0">
+                            <span className="text-ink">{g.label} gate awaits approval</span>
+                            <span className="text-mut"> — gate score {g.score}; approve in the Pipeline studio</span>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-2xs text-mut leading-relaxed rounded-lg border border-line bg-panel2 px-4 py-3">
+                      Pipeline is at <span className="text-ink">{pipeline.currentLabel}</span> — {pipeline.passed} of{' '}
+                      {pipeline.total} stages passed. Nothing is waiting on a decision right now.
+                    </p>
+                  )}
+                </div>
+              )}
 
               {/* Next-best-action ladder */}
               <div data-testid="dashboard-nba">

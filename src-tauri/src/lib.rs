@@ -5,6 +5,7 @@ pub mod audio;
 pub mod bundle;
 pub mod craft;
 pub mod error;
+pub mod intel;
 pub mod ipc;
 pub mod localai;
 pub mod media;
@@ -19,8 +20,8 @@ pub mod video;
 #[cfg(feature = "gui")]
 pub mod shell;
 
-pub const CONTRACT_VERSION: &str = "1.6";
-pub const COMMAND_COUNT: usize = 74;
+pub const CONTRACT_VERSION: &str = "1.7";
+pub const COMMAND_COUNT: usize = 89;
 
 /// The frozen command surface (docs/CLI_CONTRACT.md §4).
 pub const COMMANDS: &[&str] = &[
@@ -117,4 +118,20 @@ pub const COMMANDS: &[&str] = &[
     "video_style",
     // 4.19 media read access — bundle-scoped, read-only (v1.6)
     "media_read",
+    // 4.20 editorial intelligence & pipeline (v1.7)
+    "intel_market_analyze",
+    "intel_market_get",
+    "intel_concept_generate",
+    "intel_concept_select",
+    "intel_concept_list",
+    "intel_edit_analyze",
+    "intel_engagement_scan",
+    "intel_continuity_audit",
+    "intel_scorecard",
+    "intel_context",
+    "intel_directive_set",
+    "intel_decisions_list",
+    "intel_draft_generate",
+    "intel_pipeline_status",
+    "intel_stage_pass",
 ];

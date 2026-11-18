@@ -7,3 +7,4 @@ pub mod git;
 pub mod lorebook;
 pub mod segments;
 pub mod threads;
+pub mod usage;

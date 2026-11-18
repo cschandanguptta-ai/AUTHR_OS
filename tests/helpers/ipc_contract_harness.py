@@ -86,9 +86,16 @@ CONTRACT_COMMANDS = [
     "provider_get", "provider_set", "provider_test",
     # v1.6 — art style catalog + media read (§4.18–4.19)
     "video_style", "media_read",
+    # v1.7 — editorial intelligence & pipeline (§4.20)
+    "intel_market_analyze", "intel_market_get",
+    "intel_concept_generate", "intel_concept_select", "intel_concept_list",
+    "intel_edit_analyze", "intel_engagement_scan", "intel_continuity_audit",
+    "intel_scorecard", "intel_context", "intel_directive_set",
+    "intel_decisions_list", "intel_draft_generate",
+    "intel_pipeline_status", "intel_stage_pass",
 ]
 
-EXPECTED_COMMAND_COUNT = 74
+EXPECTED_COMMAND_COUNT = 89
 
 ROW_FIELDS = {
     "book": ["id", "title", "author", "genre", "premise", "theme", "narrative_structure",

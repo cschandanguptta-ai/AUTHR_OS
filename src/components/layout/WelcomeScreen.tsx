@@ -79,6 +79,12 @@ export function WelcomeScreen() {
   // R-10: on desktop the native dialog is the primary path; the typed input
   // collapses into an 'Advanced' disclosure. Browser/dev mode keeps typing.
   const [advancedCreate, setAdvancedCreate] = useState(!IS_DESKTOP);
+  // Creation brief — every field maps to a real `books` column via bookUpdate.
+  const [premise, setPremise] = useState('');
+  const [genre, setGenre] = useState('');
+  const [structure, setStructure] = useState('');
+  const [targetWords, setTargetWords] = useState('');
+  const [targetChapters, setTargetChapters] = useState('');
   const [advancedOpen, setAdvancedOpen] = useState(!IS_DESKTOP);
 
   const busy = status === 'opening';
@@ -195,7 +201,13 @@ export function WelcomeScreen() {
               onSubmit={async (e) => {
                 e.preventDefault();
                 if (!title.trim() || busy) return;
-                await initProject(newPath.trim() || 'sandbox.authr', title.trim(), author.trim());
+                await initProject(newPath.trim() || 'sandbox.authr', title.trim(), author.trim(), {
+                  premise: premise.trim() || undefined,
+                  genre: genre.trim() || undefined,
+                  narrative_structure: structure.trim() || undefined,
+                  target_word_count: targetWords ? Number(targetWords) : undefined,
+                  target_chapters: targetChapters ? Number(targetChapters) : undefined,
+                });
               }}
             >
               <div className="grid gap-4 sm:grid-cols-2">
@@ -222,6 +234,60 @@ export function WelcomeScreen() {
                     placeholder="A. Merchant"
                   />
                 </label>
+              </div>
+              <div className="rounded-lg border border-line bg-panel2/40 p-4 grid gap-3">
+                <span className="text-2xs font-medium text-mut uppercase tracking-wide">
+                  Book brief — feeds market research, concepts and the outline
+                </span>
+                <label className="block">
+                  <span className="block text-2xs font-medium text-mut mb-1">Premise</span>
+                  <textarea
+                    className={`${inputClass} min-h-[64px] resize-y`}
+                    value={premise}
+                    onChange={(e) => setPremise(e.target.value)}
+                    placeholder="One paragraph: what happens, and why a reader keeps turning pages"
+                  />
+                </label>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="block text-2xs font-medium text-mut mb-1">Genre</span>
+                    <input
+                      className={inputClass}
+                      value={genre}
+                      onChange={(e) => setGenre(e.target.value)}
+                      placeholder="e.g. fantasy thriller"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="block text-2xs font-medium text-mut mb-1">Narrative structure</span>
+                    <input
+                      className={inputClass}
+                      value={structure}
+                      onChange={(e) => setStructure(e.target.value)}
+                      placeholder="e.g. seven-beat"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="block text-2xs font-medium text-mut mb-1">Target word count</span>
+                    <input
+                      className={inputClass}
+                      value={targetWords}
+                      onChange={(e) => setTargetWords(e.target.value)}
+                      inputMode="numeric"
+                      placeholder="90000"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="block text-2xs font-medium text-mut mb-1">Target chapters</span>
+                    <input
+                      className={inputClass}
+                      value={targetChapters}
+                      onChange={(e) => setTargetChapters(e.target.value)}
+                      inputMode="numeric"
+                      placeholder="32"
+                    />
+                  </label>
+                </div>
               </div>
               <label className="block">
                 <span className="flex items-center justify-between text-2xs font-medium text-mut mb-1 uppercase tracking-wide">

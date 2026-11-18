@@ -13,6 +13,9 @@ const STUDIO_KEYS: Record<string, StudioId> = {
   '4': 'localization',
   '5': 'marketing',
   '6': 'craft',
+  '7': 'publish',
+  '8': 'pipeline',
+  '9': 'activity',
 };
 
 /** Pretty-print the platform-correct hint for the palette chip / menus. */
@@ -23,7 +26,7 @@ export function modKey() {
 /**
  * Global shortcuts:
  *   Ctrl/Cmd+K        command palette
- *   Ctrl/Cmd+Alt+1–6  switch studio
+ *   Ctrl/Cmd+Alt+1–9  switch studio
  *   Ctrl/Cmd+Alt+B    toggle project binder
  *   Ctrl/Cmd+Alt+I    toggle dynamic inspector
  *   Escape            exit focus (typewriter) mode

@@ -31,3 +31,7 @@ pub fn get_i64(a: &Value, key: &str) -> Option<i64> {
 pub fn get_f64(a: &Value, key: &str) -> Option<f64> {
     a.get(key).and_then(|v| v.as_f64())
 }
+
+pub fn get_bool(a: &Value, key: &str) -> Option<bool> {
+    a.get(key).and_then(|v| v.as_bool())
+}

@@ -1024,6 +1024,314 @@ export function mediaRead(args: { path: string }) {
   return invoke<MediaReadResult>('media_read', args);
 }
 
+// ── 4.20 Editorial intelligence & pipeline (contract v1.7) ──────────────────
+
+export interface IntelMarketResult {
+  book_id: number;
+  book_title: string;
+  genre: string;
+  genre_label: string;
+  audience: { core: string; skew: string; habit: string; finish_bias: string };
+  expectations: string[];
+  retention_drivers: string[];
+  market_fit: {
+    target_words: number;
+    drafted_words: number;
+    genre_band: number[];
+    word_band_fit_pct: number;
+    word_band_flag: string;
+  };
+  positioning: {
+    genre: string;
+    premise_questions: string[];
+    differentiation_levers: string[];
+    comp_title_slots: number;
+    blurb_skeleton: string;
+  };
+  gaps: Array<{ area: string; message: string; priority: string }>;
+  resolved_from: { genre_source: string; style_persona: string; format_id: string };
+  scope_note: string;
+}
+
+export function intelMarketAnalyze(args: {
+  book_id: number;
+  genre?: string;
+}) {
+  return invoke<IntelMarketResult>('intel_market_analyze', args);
+}
+
+export function intelMarketGet(args: { book_id: number }) {
+  return invoke<{
+    book_id: number;
+    book_title: string;
+    market: { genre: string; audience: unknown; positioning: unknown; updated_at: number | null } | null;
+  }>('intel_market_get', args);
+}
+
+export interface IntelConceptVariant {
+  variant: number;
+  archetype: string;
+  archetype_label: string;
+  structural_premise: string;
+  genre: string;
+  persona_directive: string;
+  author_seed: string | null;
+  scores: { originality_pct: number; completeness: number };
+}
+
+export function intelConceptGenerate(args: {
+  book_id: number;
+  count?: number;
+  seed?: number;
+  seed_premise?: string;
+}) {
+  return invoke<{
+    book_id: number;
+    book_title: string;
+    genre: string;
+    style_persona: string;
+    generated: number;
+    concepts: IntelConceptVariant[];
+    concept_ids: number[];
+    next: string;
+  }>('intel_concept_generate', args);
+}
+
+export function intelConceptSelect(args: {
+  book_id: number;
+  concept_id: number;
+  rationale?: string;
+}) {
+  return invoke<{
+    book_id: number;
+    book_title: string;
+    concept_id: number;
+    premise: string;
+    archived_others: boolean;
+    stage: string;
+  }>('intel_concept_select', args);
+}
+
+export function intelConceptList(args: { book_id: number; status?: string }) {
+  return invoke<{
+    book_id: number;
+    book_title: string;
+    concepts: Array<{
+      concept_id: number;
+      premise: string;
+      logline: string;
+      usp: string;
+      comp_titles: string;
+      status: string;
+      scores: Record<string, number>;
+      created_at: number;
+    }>;
+    selected: boolean;
+  }>('intel_concept_list', args);
+}
+
+export interface IntelFinding {
+  level: string;
+  severity: 'INFO' | 'WARN' | 'REVISE';
+  area: string;
+  message: string;
+  fix: string;
+}
+
+export interface IntelEditChapterResult {
+  chapter_id: number;
+  chapter_number: number;
+  words: number;
+  findings: IntelFinding[];
+  levels_present: string[];
+  editorial_score: number;
+  readability: { flesch_reading_ease: number; flesch_kincaid_grade: number; band: string } | null;
+  pacing: {
+    avg_sentence_len: number;
+    sentence_len_stddev: number;
+    long_sentence_ratio: number;
+    paragraphs: number;
+    sentences: number;
+  } | null;
+  style: Record<string, number> | null;
+  repetition: { repeated_words: Array<{ word: string; count: number }> } | null;
+  engagement: { opening_hook_score: number; ending_pull_score: number } | null;
+}
+
+export function intelEditAnalyze(args: { book_id: number; chapter_number?: number }) {
+  return invoke<{
+    book_id: number;
+    book_title: string;
+    chapters_analyzed: number;
+    avg_editorial_score: number;
+    results: IntelEditChapterResult[];
+    method_note: string;
+  }>('intel_edit_analyze', args);
+}
+
+export function intelEngagementScan(args: { book_id: number; chapter_number: number }) {
+  return invoke<{
+    book_id: number;
+    book_title: string;
+    chapter_number: number;
+    chapter_id: number;
+    opening: { words: number; band: string; benchmark_words: number[]; first_sentence: { words: number; is_hook_candidate: boolean } };
+    micro_arc_phase: { phase_id: string; phase_label: string; cycle: number };
+    signals: Record<string, number>;
+    chapter_end: { classification: string; last_words: number; note?: string };
+    blueprint: string;
+    verdicts: Record<string, boolean>;
+  }>('intel_engagement_scan', args);
+}
+
+export function intelContinuityAudit(args: { book_id: number }) {
+  return invoke<{
+    book_id: number;
+    book_title: string;
+    chapters_total: number;
+    chapters_drafted: number;
+    checks_run: string[];
+    findings: Array<{ check: string; severity: string; message: string; evidence: unknown; fix: string }>;
+    counts: { revise: number; warn: number; total: number };
+    continuity_score: number;
+    verdict: string;
+  }>('intel_continuity_audit', args);
+}
+
+export interface IntelKpi {
+  score: number;
+  evidence: Record<string, unknown>;
+  weak: boolean;
+  recommendation: string | null;
+}
+
+export function intelScorecard(args: { book_id: number }) {
+  return invoke<{
+    book_id: number;
+    book_title: string;
+    chapters_total: number;
+    chapters_drafted: number;
+    composite_score: number;
+    kpis: Record<string, IntelKpi>;
+    weak_areas: string[];
+    method_note: string;
+  }>('intel_scorecard', args);
+}
+
+export function intelContext(args: { book_id: number }) {
+  return invoke<{
+    book_id: number;
+    book_title: string;
+    creative_direction: Record<string, unknown>;
+    voice_and_cast: Record<string, unknown>;
+    world: { lore_facts: number; lore: unknown[] };
+    open_threads: unknown[];
+    editorial_decisions: unknown[];
+    quality_state: Record<string, number>;
+  }>('intel_context', args);
+}
+
+export function intelDirectiveSet(args: {
+  book_id: number;
+  directive: string;
+  stage?: string;
+  rationale?: string;
+}) {
+  return invoke<{
+    book_id: number;
+    book_title: string;
+    stage: string;
+    directive: string;
+    recorded: boolean;
+  }>('intel_directive_set', args);
+}
+
+export function intelDecisionsList(args: { book_id: number; limit?: number }) {
+  return invoke<{
+    book_id: number;
+    book_title: string;
+    count: number;
+    decisions: Array<{
+      id: number;
+      stage: string;
+      decision: string;
+      rationale: string;
+      decided_by: string;
+      created_at: number;
+    }>;
+  }>('intel_decisions_list', args);
+}
+
+export function intelDraftGenerate(args: {
+  book_id: number;
+  chapter_number: number;
+  max_tokens?: number;
+  seed?: number;
+  temperature?: number;
+  server_url?: string;
+}) {
+  return invoke<{
+    book_id: number;
+    book_title: string;
+    chapter_number: number;
+    chapter_id: number;
+    backend: string;
+    segments_appended: number;
+    segment_ids: string[];
+    brief: Record<string, unknown>;
+    prompt_preview: { chars: number; persona: string; beat: string; context_sources: string[] };
+    generated_preview: { words: number; first_120_chars: string };
+  }>('intel_draft_generate', args);
+}
+
+export interface IntelPipelineStage {
+  index: number;
+  stage: string;
+  label: string;
+  gate_score: number;
+  criteria_met: boolean;
+  approved: boolean;
+  approval: { by: string; at: number } | null;
+  status: 'BLOCKED_ORDER' | 'PASSED' | 'GATED' | 'BLOCKED';
+  reasons_ok: string[];
+  reasons_block: string[];
+}
+
+export function intelPipelineStatus(args: { book_id: number }) {
+  return invoke<{
+    book_id: number;
+    book_title: string;
+    stages: IntelPipelineStage[];
+    summary: {
+      total_stages: number;
+      passed: number;
+      blocked: number;
+      gated_awaiting_approval: number;
+      current_stage: string | null;
+      next_action: string;
+    };
+  }>('intel_pipeline_status', args);
+}
+
+export function intelStagePass(args: {
+  book_id: number;
+  stage: string;
+  decided_by?: string;
+  withdraw?: boolean;
+}) {
+  return invoke<{
+    book_id: number;
+    book_title: string;
+    stage: string;
+    stage_index: number;
+    gate_score: number;
+    approved: boolean;
+    decided_by: string;
+    evidence: Record<string, unknown>;
+    withdrawn?: boolean;
+  }>('intel_stage_pass', args);
+}
+
 /** Module-level data-URL cache: one IPC fetch per (path, sha) per session.
  *  `bust` is the asset sha256 — novelcast's `?v=cacheKey` semantics: the same
  *  file path carries new pixels after a re-render, and a changed sha refetches

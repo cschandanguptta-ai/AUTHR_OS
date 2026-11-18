@@ -73,6 +73,15 @@ export function removeRecent(path: string): void {
   }
 }
 
+export interface BookBrief {
+  premise?: string;
+  genre?: string;
+  theme?: string;
+  narrative_structure?: string;
+  target_word_count?: number;
+  target_chapters?: number;
+}
+
 interface ProjectState {
   status: ProjectStatus;
   bundlePath: string | null;
@@ -85,7 +94,12 @@ interface ProjectState {
   /** Wall-clock time the current bundle was opened (RA-05 lease chip). */
   openedAt: number;
   openProject: (path: string) => Promise<boolean>;
-  initProject: (path: string, title: string, author: string) => Promise<boolean>;
+  initProject: (
+    path: string,
+    title: string,
+    author: string,
+    brief?: BookBrief,
+  ) => Promise<boolean>;
   closeProject: () => Promise<void>;
   refreshLockStatus: () => Promise<void>;
 }
@@ -131,10 +145,28 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     }
   },
 
-  initProject: async (path, title, author) => {
+  initProject: async (path, title, author, brief) => {
     set({ status: 'opening' });
     try {
       const res = await api.projectInit({ path, title, author: author || undefined });
+      // Persist the creation brief onto the scaffold book — real columns
+      // (premise/genre/structure/targets), fed later by market research and
+      // concept generation. A failed brief save never fails the project.
+      if (
+        brief &&
+        (brief.premise ||
+          brief.genre ||
+          brief.theme ||
+          brief.narrative_structure ||
+          brief.target_word_count != null ||
+          brief.target_chapters != null)
+      ) {
+        try {
+          await api.bookUpdate({ id: res.book_id, ...brief });
+        } catch (briefErr) {
+          toastError('Brief not saved (project is ready)', briefErr);
+        }
+      }
       try {
         window.localStorage.setItem(LAST_BUNDLE_KEY, res.path);
       } catch {

@@ -11,6 +11,7 @@ import {
   Eye,
   FileText,
   GitCommitHorizontal,
+  Activity,
   Languages,
   Layers,
   LayoutDashboard,
@@ -23,6 +24,7 @@ import {
   Rocket,
   Sparkles,
   Sunrise,
+  Workflow,
   type LucideIcon,
 } from 'lucide-react';
 import { useWorkspaceStore, type StudioId, type ViewMode } from '../../stores/workspaceStore';
@@ -87,6 +89,8 @@ function buildCommands(): Command[] {
     studio('marketing', 'Marketing', Megaphone, `${MOD_ALT}5`, 'Blurb, hooks and platform copy'),
     studio('craft', 'Craft', PenTool, `${MOD_ALT}6`, 'Formats, personas, arcs, retention, KDP'),
     studio('publish', 'Publish & Export', Rocket, `${MOD_ALT}7`, 'EPUB 3, DOCX, Typst PDF, captions, M4B, release signing'),
+    studio('pipeline', 'Pipeline', Workflow, `${MOD_ALT}8`, 'Nine-stage gated production with approvals'),
+    studio('activity', 'Activity', Activity, `${MOD_ALT}9`, 'Engines, decision ledger and run history'),
     viewMode('clean', 'Canvas: clean prose', FileText, 'Chrome hidden, literary serif'),
     viewMode('script', 'Canvas: production script', Layers, 'Speaker gutters, chips, foley'),
     viewMode('readalong', 'Canvas: read-along', Radio, 'Active segment highlight, no gutter'),

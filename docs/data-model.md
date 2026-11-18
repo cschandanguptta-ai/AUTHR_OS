@@ -157,3 +157,14 @@ commit when the bundle sits in a cloud-sync folder (`ipc/mod.rs:43-49`,
   INFERRED (no GC code exists).
 - Git stores `manuscript/` + manifest only; DB/audio/exports/lock are
   gitignored (`git.rs:8`).
+
+
+## v1.7 additive tables (§4.20 editorial intelligence)
+
+Idempotent migrations in `src-tauri/src/intel/mod.rs::ensure_intel_schema`
+(rag_chunks pattern — the frozen SCHEMA_SQL untouched):
+
+- `intel_market(book_id PK→books, genre_id, audience_json, positioning_json, updated_at)`
+- `intel_concepts(id PK, book_id→books CASCADE, premise, logline, hooks_json, usp, comp_titles, status CHECK DRAFT/SELECTED/ARCHIVED, score_json, created_at)`
+- `intel_decisions(id PK, book_id→books CASCADE, stage, decision, rationale, decided_by AUTHOR/SYSTEM, created_at)` — the persistent editorial memory
+- `pipeline_stages(book_id+stage PK, status CHECK PENDING/ACTIVE/GATED/PASSED/BLOCKED, score, evidence_json, decided_by, decided_at, updated_at)` — human approval checkpoints

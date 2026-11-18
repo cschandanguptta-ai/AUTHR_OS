@@ -3,7 +3,7 @@
 import { create } from 'zustand';
 import { clamp } from '../lib/utils';
 
-export type StudioId = 'novel' | 'audio' | 'video' | 'localization' | 'marketing' | 'craft' | 'publish';
+export type StudioId = 'novel' | 'audio' | 'video' | 'localization' | 'marketing' | 'craft' | 'publish' | 'pipeline' | 'activity';
 export type ViewMode = 'clean' | 'script' | 'readalong';
 export type PaneKey = 'binder' | 'inspector';
 

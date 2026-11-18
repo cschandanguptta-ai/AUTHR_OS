@@ -26,6 +26,12 @@ interface EnvelopeErrorShape {
   category?: string;
 }
 
+interface Envelope<T> {
+  ok: boolean;
+  data?: T;
+  error?: EnvelopeErrorShape;
+}
+
 declare global {
   interface Window {
     __TAURI_INTERNALS__?: unknown;
@@ -40,7 +46,7 @@ function toIpcError(payload: unknown, status: number): IpcError {
   const src = (nested && typeof nested === 'object' ? nested : err) as EnvelopeErrorShape;
   return new IpcError(
     src.code ?? 'IPC_TRANSPORT_ERROR',
-    src.message ?? `IPC request failed with HTTP ${status}.`,
+    src.message ?? (status > 0 ? `IPC request failed with HTTP ${status}.` : 'IPC request failed.'),
     src.category ?? 'storage',
   );
 }
@@ -73,15 +79,20 @@ export async function invoke<T>(
     // dispatcher. Invoking the contract name directly would fail with Tauri's
     // "unknown command" in every packaged build.
     const core = await import('@tauri-apps/api/core');
-    const envelope = await core.invoke<{
-      ok: boolean;
-      data?: T;
-      error?: { code?: string; message?: string; category?: string };
-    }>('authr_command', {
-      command,
-      bundle: tauriBundle ?? null,
-      args: args ?? {},
-    });
+    let envelope: Envelope<T>;
+    try {
+      envelope = await core.invoke<Envelope<T>>('authr_command', {
+        command,
+        bundle: tauriBundle ?? null,
+        args: args ?? {},
+      });
+    } catch (raw) {
+      // Tauri rejects the promise for contract errors too (the command's Err
+      // arm serializes the error envelope) as well as for transport faults.
+      // Normalize both: envelope-shaped rejections keep their typed code,
+      // everything else becomes IPC_TRANSPORT_ERROR — never an untyped leak.
+      throw toIpcError(raw, 0);
+    }
     if (envelope && envelope.ok) {
       trackBundle(command, args, envelope.data);
       return envelope.data as T;
@@ -110,7 +121,12 @@ export async function invoke<T>(
     throw toIpcError(payload, res.status);
   }
 
-  const json = (await res.json()) as { ok?: boolean; data?: T };
+  let json: { ok?: boolean; data?: T };
+  try {
+    json = (await res.json()) as { ok?: boolean; data?: T };
+  } catch {
+    throw new IpcError('IPC_TRANSPORT_ERROR', 'IPC response was not valid JSON.', 'storage');
+  }
   if (json && typeof json === 'object' && 'ok' in json) {
     if (json.ok) return json.data as T;
     throw toIpcError(json, res.status);

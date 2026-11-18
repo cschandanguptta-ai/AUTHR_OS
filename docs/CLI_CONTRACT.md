@@ -80,7 +80,7 @@ Exactly **one line** of JSON on stdout. Exit code `0` on success, `1` on failure
 |------|----------|-------------|
 | `CRAFT_ERROR` | craft | Invalid craft/KDP/retention args: unknown format/arc/persona id, >7 keywords, >2 categories, description outside 20–4000 chars, price outside 0.99–200, unknown catalog `kind`, malformed QC scores (≠7 or outside 0–2), unknown `ending_type`, `chapter_number` < 1, notes > 2000 chars |
 
-## 4. Command Surface (74 commands)
+## 4. Command Surface (89 commands)
 
 ### 4.1 Project lifecycle
 
@@ -379,6 +379,29 @@ repaint-on-switch).
 | # | Command | Args (JSON) | Result `data` |
 |---|---------|-------------|---------------|
 | 73 | `video_style` | `{book_id, style_id?}` | `{book_id, style_id, label, prompt, styles:[{id, label, tagline, prompt}]}` — read without `style_id`; with it, validates against the catalog (unknown ⇒ `CRAFT_ERROR`) and persists |
+
+### 4.20 Editorial Intelligence & Pipeline (v1.7)
+Stage-gated authoring pipeline. 15 commands, all additive (frozen v1.6 surface untouched). Errors reuse `CRAFT_ERROR`; storage adds `intel_market`, `intel_concepts`, `intel_decisions`, `pipeline_stages` (idempotent migrations).
+
+| Command | Args | Writes | Purpose |
+|---|---|---|---|
+| `intel_market_analyze` | book_id, genre? | yes | Stage 1: genre/audience/positioning analysis + gaps, persisted snapshot |
+| `intel_market_get` | book_id | no | Read persisted market snapshot |
+| `intel_concept_generate` | book_id, count?, seed?, seed_premise? | yes | Stage 2: premise variants + originality scoring (Jaccard distinctness) |
+| `intel_concept_select` | book_id, concept_id, rationale? | yes | Human approval: exactly one SELECTED concept; archives others |
+| `intel_concept_list` | book_id, status? | no | Concept corpus read |
+| `intel_edit_analyze` | book_id, chapter_number? | yes | Stage 6: automated editorial analysis (readability, pacing, repetition, dialogue share) → 0-100 score + findings with fixes |
+| `intel_engagement_scan` | book_id, chapter_number | no | Stage 7: SFB-2.0 engagement signals (opening band, affect density, curiosity rate, end pull) |
+| `intel_continuity_audit` | book_id | no | Stage 8: cross-manuscript QA (naming drift, thread timeline, orphan speakers, lore divergence) |
+| `intel_scorecard` | book_id | no | 8-KPI composite (manuscript, coherence, originality, pacing, characters, engagement, editorial completeness, publication readiness) with weak-area recommendations |
+| `intel_context` | book_id | no | Persistent editorial memory: craft + concept + market + cast + lore + threads + decisions |
+| `intel_directive_set` | book_id, directive, stage?, rationale? | yes | Standing creative rule (max 500 chars) recorded in the memory layer |
+| `intel_decisions_list` | book_id, limit? | no | Editorial decision log read |
+| `intel_draft_generate` | book_id, chapter_number, max_tokens?, seed?, temperature?, server_url? | yes | Stage 5: context-fused drafting (persona + premise + beat + phase + endings + lore + threads → LLM ladder → segments through the frozen write path) |
+| `intel_pipeline_status` | book_id | no | Live gate report for all 9 stages (BLOCKED/GATED/PASSED + order enforcement) |
+| `intel_stage_pass` | book_id, stage, decided_by?, withdraw? | yes | Human approval checkpoint; refuses unmet gates and out-of-order approval |
+
+Gate thresholds: market=persisted snapshot; concept=1 SELECTED; architecture=scaffold+beat stamps; worldbuilding=0 continuity REVISE; drafting=≥60% chapters drafted; editing=avg editorial ≥60; engagement=≥60% signals; quality=0 REVISE + QC pass ≥60%; publication=KDP readiness ≥60.
 
 ### 4.19 Media Read Access (v1.6)
 

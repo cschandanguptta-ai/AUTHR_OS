@@ -1,5 +1,5 @@
-// AUTHR_OS — deterministic next-best-action ladder (RA-01, UX re-assessment D6
-// Phase 1). Maturity first: nothing ranks above creating or writing chapter
+// AUTHR_OS — deterministic next-best-action ladder (RA-01, UX re-assessment
+// D6, first tranche). Maturity first: nothing ranks above creating or writing chapter
 // content while the manuscript has no chapters or no words; storefront work
 // (KDP) is ranked below word-count progress and only surfaces once words
 // exist. Ladder order: first-chapter → write → cast → tag → produce →

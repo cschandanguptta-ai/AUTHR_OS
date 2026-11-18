@@ -56,10 +56,15 @@ if [ ! -f "$APP/dist/index.html" ]; then
   (cd "$APP" && npm run build) || exit 1
 fi
 
-# 4) Release binary: the force-tracked copy must exist and be executable.
-#    If it is missing, build externally and sync it into the tracked path.
+# 4) Release binary: the force-tracked copy must exist, be executable, and
+#    match the external build target (config.toml redirects target-dir).
+#    If missing — build externally and sync. If stale (the external artifact
+#    is newer) — refresh so the pytest harness never runs an old binary.
 if [ ! -x "$APP/src-tauri/target/release/authr" ]; then
   (cd "$APP/src-tauri" && cargo build --release) || exit 1
+fi
+if [ ! -x "$APP/src-tauri/target/release/authr" ] || \
+   [ /home/z/.authr_build/target/release/authr -nt "$APP/src-tauri/target/release/authr" ]; then
   mkdir -p "$APP/src-tauri/target/release"
   cp /home/z/.authr_build/target/release/authr "$APP/src-tauri/target/release/authr" 2>/dev/null
   chmod 755 "$APP/src-tauri/target/release/authr" 2>/dev/null

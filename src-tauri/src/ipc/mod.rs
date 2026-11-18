@@ -81,6 +81,12 @@ pub const WRITER_COMMANDS: &[&str] = &[
     "craft_retention_check",
     "video_render",
     "video_assemble",
+    "intel_market_analyze",
+    "intel_concept_generate",
+    "intel_concept_select",
+    "intel_directive_set",
+    "intel_draft_generate",
+    "intel_stage_pass",
 ];
 
 /// Full contract dispatch (§4, 69 commands). `root` is the `--bundle` value.
@@ -241,6 +247,23 @@ pub fn dispatch(root: Option<&Path>, command: &str, args: &Value) -> IpcResult {
 
         // ── 4.19 media read access — bundle-scoped, read-only (v1.6) ──
         "media_read" => crate::media::media_read(&ctx, args),
+
+        // ── 4.20 editorial intelligence & pipeline (v1.7) ─────────────
+        "intel_market_analyze" => crate::intel::market::intel_market_analyze(&mut ctx, args),
+        "intel_market_get" => crate::intel::market::intel_market_get(&mut ctx, args),
+        "intel_concept_generate" => crate::intel::concept::intel_concept_generate(&mut ctx, args),
+        "intel_concept_select" => crate::intel::concept::intel_concept_select(&mut ctx, args),
+        "intel_concept_list" => crate::intel::concept::intel_concept_list(&mut ctx, args),
+        "intel_edit_analyze" => crate::intel::edit::intel_edit_analyze(&mut ctx, args),
+        "intel_engagement_scan" => crate::intel::edit::intel_engagement_scan(&mut ctx, args),
+        "intel_continuity_audit" => crate::intel::continuity::intel_continuity_audit(&mut ctx, args),
+        "intel_scorecard" => crate::intel::scorecard::intel_scorecard(&mut ctx, args),
+        "intel_context" => crate::intel::context::intel_context(&mut ctx, args),
+        "intel_directive_set" => crate::intel::context::intel_directive_set(&mut ctx, args),
+        "intel_decisions_list" => crate::intel::context::intel_decisions_list(&mut ctx, args),
+        "intel_draft_generate" => crate::intel::draft::intel_draft_generate(&mut ctx, args),
+        "intel_pipeline_status" => crate::intel::pipeline::intel_pipeline_status(&mut ctx, args),
+        "intel_stage_pass" => crate::intel::pipeline::intel_stage_pass(&mut ctx, args),
 
         other => Err(AppError::bundle(format!(
             "unknown command `{other}` — see docs/CLI_CONTRACT.md §4"

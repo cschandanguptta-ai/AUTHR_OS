@@ -8,6 +8,14 @@ use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::path::Path;
 
+/// Import budget (audit hardening): bounds the decompression work an
+/// untrusted archive can drive. Declared sizes are checked from the central
+/// directory before extraction, and the actual read is hard-capped too —
+/// declared sizes can lie. Generous enough for audio-heavy projects.
+const IMPORT_MAX_ENTRIES: usize = 20_000;
+const IMPORT_MAX_ENTRY_BYTES: u64 = 512 * 1024 * 1024; // per entry
+const IMPORT_MAX_TOTAL_BYTES: u64 = 4 * 1024 * 1024 * 1024; // whole archive
+
 /// #5 project_export — checkpoint WAL, stage `<out>.tmp.zip`, atomic rename.
 pub fn project_export(bundle: &Path, out: &str) -> Result<Value, AppError> {
     Manifest::read(bundle)?;
@@ -115,17 +123,35 @@ pub fn project_import(zip_path: &str, dest: &str) -> Result<Value, AppError> {
     let _ = std::fs::remove_dir_all(&staging);
     std::fs::create_dir_all(&staging)?;
 
+    if archive.len() > IMPORT_MAX_ENTRIES {
+        return Err(AppError::security(format!(
+            "archive declares {} entries — exceeds import budget of {IMPORT_MAX_ENTRIES}",
+            archive.len()
+        )));
+    }
+    let mut total_declared: u64 = 0;
     for i in 0..archive.len() {
-        let mut entry = archive.by_index(i).map_err(|e| AppError::bundle(format!("entry {i}: {e}")))?;
-        let name = entry.name().to_string();
+        let entry = archive.by_index(i).map_err(|e| AppError::bundle(format!("entry {i}: {e}")))?;
+        let name = entry
+            .name()
+            .map_err(|e| AppError::bundle(format!("entry {i}: {e}")))?
+            .to_string();
         crate::security::sandbox::validate_zip_entry(&name)?;
         if entry.is_dir() {
             std::fs::create_dir_all(staging.join(&name))?;
             continue;
         }
-        // Hard symlink defense.
-        if entry.compressed_size() != entry.size() {
-            // still fine — just compressed
+        let declared = entry.size();
+        if declared > IMPORT_MAX_ENTRY_BYTES {
+            return Err(AppError::security(format!(
+                "archive entry `{name}` declares {declared} bytes — exceeds per-entry import budget of {IMPORT_MAX_ENTRY_BYTES}"
+            )));
+        }
+        total_declared += declared;
+        if total_declared > IMPORT_MAX_TOTAL_BYTES {
+            return Err(AppError::security(format!(
+                "archive declares {total_declared} bytes total — exceeds import budget of {IMPORT_MAX_TOTAL_BYTES}"
+            )));
         }
         let target = staging.join(&name);
         if let Some(parent) = target.parent() {
@@ -133,7 +159,14 @@ pub fn project_import(zip_path: &str, dest: &str) -> Result<Value, AppError> {
         }
         let mut out = std::fs::File::create(&target)?;
         let mut buf = Vec::new();
-        entry.read_to_end(&mut buf)?;
+        // Declared sizes can lie — cap the actual decompressed read as well.
+        let mut limited = entry.take(IMPORT_MAX_ENTRY_BYTES + 1);
+        limited.read_to_end(&mut buf)?;
+        if buf.len() as u64 > IMPORT_MAX_ENTRY_BYTES {
+            return Err(AppError::security(format!(
+                "archive entry `{name}` exceeded the per-entry import budget while reading"
+            )));
+        }
         out.write_all(&buf)?;
     }
 

@@ -135,11 +135,16 @@ pub fn audio_synthesize(ctx: &mut Ctx, a: &Value) -> IpcResult {
         };
         let cache = crate::audio::cache::AudioCache::new(&ctx.root);
         let key = crate::audio::cache::AudioCache::key(engine.as_str(), &voice, sample_rate, "", &text);
+        // Aggregate run budget: fail closed BEFORE any spend. Cache hits cost
+        // nothing but are still checked — the check is conservative by design.
+        let usage_in = crate::storage::usage::estimate_tokens(&text);
+        crate::storage::usage::enforce(&ctx.root, crate::storage::usage::resolve_budget(a), usage_in)?;
         if let Some(hit) = cache.lookup(&key)? {
             return Ok(json!({ "cached": true, "hash": key, "engine": engine.as_str(),
                 "path": rel_path(&ctx.root, &hit.wav_path), "meta": hit.meta }));
         }
         let audio = crate::audio::tts::synthesize_with(engine, &req)?;
+        crate::storage::usage::append(&ctx.root, "audio_synthesize", usage_in, 0)?;
         let stored = cache.store(&key, &audio.samples, audio.sample_rate, json!({
             "engine": engine.as_str(), "voice": voice, "text": text,
         }))?;
@@ -193,6 +198,25 @@ fn synthesize_chapter(
         .collect::<Result<_, _>>()
         .map_err(AppError::from)?;
 
+    // Aggregate run budget: project the full chapter text before any spend.
+    // LENGTH() is bytes — a slight over-estimate is conservative for a guard;
+    // dry runs cost nothing and skip both check and ledger.
+    let dry_run = a.get("dry_run").and_then(|v| v.as_bool()).unwrap_or(false);
+    let usage_in: u64 = {
+        let bytes: i64 = ctx
+            .conn
+            .query_row(
+                "SELECT COALESCE(SUM(LENGTH(text_content)), 0) FROM chapter_segments WHERE chapter_id = ?1",
+                rusqlite::params![chapter_id],
+                |r| r.get(0),
+            )
+            .map_err(AppError::from)?;
+        (bytes.max(0) as u64).div_ceil(4)
+    };
+    if !dry_run {
+        crate::storage::usage::enforce(&ctx.root, crate::storage::usage::resolve_budget(a), usage_in)?;
+    }
+
     let turns: Vec<crate::audio::scheduler::Turn> = rows
         .iter()
         .enumerate()
@@ -204,10 +228,10 @@ fn synthesize_chapter(
     let plan = crate::audio::scheduler::plan(&turns)?;
 
     let cache = crate::audio::cache::AudioCache::new(&ctx.root);
-    let dry_run = a.get("dry_run").and_then(|v| v.as_bool()).unwrap_or(false);
     let mut results: Vec<Value> = Vec::with_capacity(rows.len());
     let mut last_request_by_speaker: std::collections::HashMap<String, String> = std::collections::HashMap::new();
     let mut cache_hits = 0usize;
+    let mut usage_missed: u64 = 0;
 
     for &turn_idx in &plan.order {
         let (speaker, text, _) = &rows[turn_idx];
@@ -248,6 +272,7 @@ fn synthesize_chapter(
                 continue;
             }
             let audio = crate::audio::tts::synthesize_with(engine, &req)?;
+            usage_missed += crate::storage::usage::estimate_tokens(text);
             let stored = cache.store(&key, &audio.samples, audio.sample_rate, json!({
                 "engine": engine.as_str(), "voice": voice, "text": text,
                 "request_id": audio.request_id, "previous_request_id": prev,
@@ -288,6 +313,10 @@ fn synthesize_chapter(
     // Restore the manuscript order in the payload.
     results.sort_by_key(|r| r["idx"].as_u64().unwrap_or(0));
     ctx.after_commit()?;
+    // Ledger records what was actually synthesized (cache misses only).
+    if usage_missed > 0 {
+        crate::storage::usage::append(&ctx.root, "audio_synthesize_chapter", usage_missed, 0)?;
+    }
     Ok(json!({
         "chapter_id": chapter_id,
         "engine": engine.as_str(),
@@ -459,7 +488,14 @@ pub fn local_llm_generate(ctx: &Ctx, a: &Value) -> IpcResult {
     if req.server_url.is_none() {
         req.server_url = crate::providers::resolve_llm_server(&ctx.conn);
     }
+    // Aggregate run budget: fail closed BEFORE any spend (audit scorecard:
+    // run-cost governance). Per-call max_tokens clamp still applies on top.
+    let budget = crate::storage::usage::resolve_budget(a);
+    let usage_in = crate::storage::usage::estimate_tokens(&req.prompt);
+    crate::storage::usage::enforce(&ctx.root, budget, usage_in + req.max_tokens as u64)?;
     let mut out = crate::localai::llm::generate(&req)?;
+    let usage_out = crate::storage::usage::estimate_tokens(out["text"].as_str().unwrap_or(""));
+    crate::storage::usage::append(&ctx.root, "local_llm_generate", usage_in, usage_out)?;
     if let Some(pid) = persona_used {
         out["style_persona"] = json!(pid);
     }

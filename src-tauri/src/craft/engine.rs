@@ -123,9 +123,24 @@ pub fn craft_apply(ctx: &mut crate::ipc::Ctx, a: &Value) -> crate::error::IpcRes
     )?;
     let adopt_defaults = a.get("adopt_defaults").and_then(|v| v.as_bool()).unwrap_or(false);
 
-    let fmt = catalog::format_by_id(&format_id).expect("validated");
-    let arc = catalog::arc_by_id(&arc_id).expect("validated");
-    let persona = catalog::persona_by_id(&persona_id).expect("validated");
+    // `resolve` validates the *requested* id, but a persisted-state id only
+    // passes through — re-check against the catalog so stale/corrupt state
+    // fails closed with a typed error instead of panicking the dispatcher.
+    let fmt = catalog::format_by_id(&format_id).ok_or_else(|| {
+        AppError::craft(format!(
+            "unknown craft format id `{format_id}` — run craft_catalog kind=formats for valid ids"
+        ))
+    })?;
+    let arc = catalog::arc_by_id(&arc_id).ok_or_else(|| {
+        AppError::craft(format!(
+            "unknown craft arc id `{arc_id}` — run craft_catalog kind=arcs for valid ids"
+        ))
+    })?;
+    let persona = catalog::persona_by_id(&persona_id).ok_or_else(|| {
+        AppError::craft(format!(
+            "unknown craft persona id `{persona_id}` — run craft_catalog kind=personas for valid ids"
+        ))
+    })?;
 
     ctx.conn.execute(
         "INSERT INTO craft_state(book_id, format_id, plot_arc_id, style_persona_id, plan_json)

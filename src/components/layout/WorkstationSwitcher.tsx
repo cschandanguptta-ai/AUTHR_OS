@@ -17,7 +17,9 @@ import {
   PenTool,
   Rocket,
   Sparkles,
+  Activity,
   Trash2,
+  Workflow,
 } from 'lucide-react';
 import { useWorkspaceStore, type StudioId } from '../../stores/workspaceStore';
 import { useProjectStore } from '../../stores/projectStore';
@@ -33,16 +35,19 @@ import { useConfirmStore } from '../../stores/confirmStore';
 
 const STUDIOS: Array<{ id: StudioId; label: string; icon: typeof BookOpen }> = [
   { id: 'novel', label: 'Novel', icon: BookOpen },
+  { id: 'pipeline', label: 'Pipeline', icon: Workflow },
   { id: 'audio', label: 'Audio', icon: AudioLines },
   { id: 'video', label: 'Video', icon: Clapperboard },
   { id: 'localization', label: 'Localization', icon: Languages },
   { id: 'marketing', label: 'Marketing', icon: Megaphone },
   { id: 'craft', label: 'Craft', icon: PenTool },
   { id: 'publish', label: 'Publish', icon: Rocket },
+  { id: 'activity', label: 'Activity', icon: Activity },
 ];
 
-/** Shortcut index per studio — pinned to the historical Ctrl/Cmd+Alt+1..7 map
- *  so grouping (R-14) never moves a studio's keys underneath muscle memory. */
+/** Shortcut index per studio — the historical Ctrl/Cmd+Alt+1..7 map is
+ *  pinned (R-14: never move a studio's keys underneath muscle memory);
+ *  v1.7's Pipeline studio takes the next free slot, 8. */
 const STUDIO_KEYS: Record<StudioId, number> = {
   novel: 1,
   audio: 2,
@@ -51,15 +56,19 @@ const STUDIO_KEYS: Record<StudioId, number> = {
   marketing: 5,
   craft: 6,
   publish: 7,
+  pipeline: 8,
+  activity: 9,
 };
 
-/** Target IA (D4 §5): three groups over the same seven surfaces — the user's
- *  mental model (plan/write · make · sell), not the engineering's. Every
- *  studio stays one click and keeps its shortcut; only the address changes. */
+/** Target IA (D4 §5): three groups over the surfaces — the user's mental
+ *  model (plan/write · make · sell), not the engineering's. Every studio
+ *  stays one click and keeps its shortcut; only the address changes. The
+ *  v1.7 Pipeline studio belongs to Write (it IS the production workflow). */
 const STUDIO_GROUPS: Array<{ label: string; ids: StudioId[] }> = [
-  { label: 'Write', ids: ['novel', 'craft'] },
+  { label: 'Write', ids: ['novel', 'craft', 'pipeline'] },
   { label: 'Produce', ids: ['audio', 'video', 'localization'] },
   { label: 'Sell', ids: ['marketing', 'publish'] },
+  { label: 'Operate', ids: ['activity'] },
 ];
 
 /**

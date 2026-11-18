@@ -36,6 +36,12 @@ const CraftStudio = lazy(() =>
 const PublishStudio = lazy(() =>
   import('./components/studios/PublishStudio').then((m) => ({ default: m.PublishStudio })),
 );
+const PipelineStudio = lazy(() =>
+  import('./components/studios/PipelineStudio').then((m) => ({ default: m.PipelineStudio })),
+);
+const ActivityStudio = lazy(() =>
+  import('./components/studios/ActivityStudio').then((m) => ({ default: m.ActivityStudio })),
+);
 
 function StudioFallback() {
   return (
@@ -99,6 +105,8 @@ export default function App() {
               {activeStudio === 'marketing' && <MarketingStudio />}
               {activeStudio === 'craft' && <CraftStudio />}
               {activeStudio === 'publish' && <PublishStudio />}
+              {activeStudio === 'pipeline' && <PipelineStudio />}
+              {activeStudio === 'activity' && <ActivityStudio />}
             </Suspense>
           )}
         </div>

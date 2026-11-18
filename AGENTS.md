@@ -5,7 +5,7 @@
 AUTHR_OS Desktop is a local-first authoring workstation for novelists and audio
 dramatists. A Rust core runtime (`src-tauri/`, crate `authr`) owns a portable
 `.authr` bundle directory (SQLite DB + embedded git + manuscript shadow files +
-audio cache) and exposes **56 IPC commands** through one frozen dispatcher
+audio cache) and exposes **89 IPC commands** through one frozen dispatcher
 (`src-tauri/src/ipc/mod.rs::dispatch`). Three transports share that dispatcher:
 the `authr` CLI (single-line JSON envelope, exit 0/1), a Tauri v2 pass-through
 command (`shell/mod.rs`), and a browser dev bridge (vite middleware spawning the
@@ -14,7 +14,7 @@ the same contract. Audio (TTS → DAG schedule → 3-layer mix → EBU R128 mast
 ACX check), vector RAG (hashing embedder + FTS5 + RRF), offline LLM, and
 publishing (EPUB 3 + SMIL, DOCX, Typst, .lrc/.vtt, M4B) all run in-core.
 
-**Contract is law**: `docs/CLI_CONTRACT.md` (v1.2). Command names, envelope
+**Contract is law**: `docs/CLI_CONTRACT.md` (v1.7). Command names, envelope
 shape, the 13 error codes, row shapes, lease and shadow semantics are frozen.
 Any change to them requires a contract version bump.
 
