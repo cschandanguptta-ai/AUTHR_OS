@@ -17,3 +17,6 @@ sandbox.authr/
 # Rust build artifacts (keep only the prebuilt release binary for tests)
 src-tauri/target/
 !src-tauri/target/release/authr
+
+# crash dumps
+/core
