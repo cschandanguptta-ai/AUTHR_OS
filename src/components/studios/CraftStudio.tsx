@@ -23,6 +23,7 @@ import { useManuscriptStore } from '../../stores/manuscriptStore';
 import { useBookContextStore, resolveActiveBook } from '../../stores/bookContextStore';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import {
+  bookUpdate,
   craftApply,
   craftCatalog,
   craftProgress,
@@ -40,6 +41,9 @@ import {
 import { btnPrimary, inputClass } from '../layout/Modal';
 import { cn } from '../../lib/utils';
 import { toast, toastError } from '../../stores/uiStore';
+
+/** Phase 1 (P1.4) — the four chapter-length presets (gap row 5). */
+const PRESET_TARGETS = [1500, 2000, 3000, 5000];
 
 function Select<T extends CatalogEntry>(props: {
   label: string;
@@ -92,6 +96,11 @@ export function CraftStudio() {
   const [chapterCount, setChapterCount] = useState(25);
   const [overwrite, setOverwrite] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Phase 1 (P1.4): chapter-length presets — the numeric field mirrors the
+  // book's target; the save writes book_update target_word_count and nothing
+  // else, so no craft artifact is regenerated as a side effect.
+  const [targetInput, setTargetInput] = useState('');
+  const [savingTarget, setSavingTarget] = useState(false);
   const [progress, setProgress] = useState<CraftProgressResult | null>(null);
   const [personaQuery, setPersonaQuery] = useState('');
 
@@ -177,6 +186,7 @@ export function CraftStudio() {
   useEffect(() => {
     if (!book) return;
     setDescription(book.marketing_copy || '');
+    setTargetInput(book.target_word_count ? String(book.target_word_count) : '');
     void craftProgress({ book_id: book.id })
       .then(setProgress)
       .catch(() => setProgress(null));
@@ -184,6 +194,25 @@ export function CraftStudio() {
       .then(setRtReport)
       .catch(() => setRtReport(null));
   }, [book]);
+
+  /** Phase 1 (P1.4): persist a words-per-chapter target through the existing
+n   *  book_update command. Numeric override validated client-side (200 to
+n   *  500,000); the command is the only call — no craft apply, no scaffold,
+   *  no KDP artifact is regenerated. */
+  const applyChapterTarget = async (words: number) => {
+    if (!book) return;
+    setSavingTarget(true);
+    try {
+      await bookUpdate({ id: book.id, target_word_count: words });
+      await loadBooks();
+      setTargetInput(String(words));
+      toast('info', `Chapter length set — ${words.toLocaleString('en-US')} words per chapter`);
+    } catch (e) {
+      toastError('chapter target', e);
+    } finally {
+      setSavingTarget(false);
+    }
+  };
 
   const personaList = useMemo(() => {
     const q = personaQuery.trim().toLowerCase();
@@ -384,7 +413,8 @@ export function CraftStudio() {
             {selectedPersona && (
               <p className="text-2xs text-mut leading-snug">
                 <span className="text-ink font-semibold">{selectedPersona.label}</span> ·{' '}
-                {selectedPersona.pov} · {selectedPersona.tense} · {selectedPersona.pacing} —{' '}
+                {selectedPersona.pov} · {selectedPersona.tense} · {selectedPersona.pacing} —{'
+                '}
                 {selectedPersona.directive}
               </p>
             )}
@@ -417,6 +447,58 @@ export function CraftStudio() {
                   {progress.style_persona_id}
                 </span>
               )}
+            </div>
+            {/* Phase 1 (P1.4): chapter-length presets. Per-chapter defaults
+                continue to come from the craft format catalog; these pills
+                set the book's target through book_update only. */}
+            <div className="flex items-center gap-2 flex-wrap border-t border-line/60 pt-2.5" data-testid="chapter-length-presets">
+              <span className="text-2xs text-mut uppercase tracking-wide">Chapter length</span>
+              {PRESET_TARGETS.map((w) => {
+                const active = book.target_word_count === w;
+                return (
+                  <button
+                    key={w}
+                    type="button"
+                    disabled={savingTarget}
+                    data-testid={`chapter-preset-${w}`}
+                    title={`Set about ${w.toLocaleString('en-US')} words per chapter`}
+                    onClick={() => void applyChapterTarget(w)}
+                    className={cn(
+                      'px-2 py-0.5 rounded-md text-2xs border transition-colors',
+                      active
+                        ? 'border-accent/50 bg-accent/10 text-accent font-medium'
+                        : 'border-line bg-panel2 text-mut hover:text-ink hover:bg-panel3',
+                    )}
+                  >
+                    {w.toLocaleString('en-US')}
+                  </button>
+                );
+              })}
+              <input
+                className={cn(inputClass, 'text-xs w-24')}
+                value={targetInput}
+                onChange={(e) => setTargetInput(e.target.value.replace(/[^0-9]/g, ''))}
+                inputMode="numeric"
+                placeholder="custom"
+                aria-label="Custom words per chapter"
+              />
+              <button
+                type="button"
+                disabled={savingTarget}
+                data-testid="chapter-target-apply"
+                title="Persist the custom words-per-chapter target (200 – 500,000)"
+                onClick={() => {
+                  const v = Number(targetInput);
+                  if (!Number.isFinite(v) || v < 200 || v > 500000) {
+                    toast('error', 'Words per chapter must be between 200 and 500,000');
+                    return;
+                  }
+                  void applyChapterTarget(v);
+                }}
+                className={cn(btnPrimary, 'text-2xs px-2.5 py-1')}
+              >
+                {savingTarget ? 'Saving…' : 'Set'}
+              </button>
             </div>
           </div>
 
