@@ -10,7 +10,7 @@
 // scorecard and findings stay quiet underneath. One staggered reveal on
 // mount (reduced-motion safe via the shared .anim-pop guard).
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   RefreshCw,
   Workflow,
@@ -27,35 +27,20 @@ import {
   intelEditAnalyze,
   intelEngagementScan,
   intelMarketAnalyze,
-  intelPipelineStatus,
   intelScorecard,
-  intelStagePass,
   type IntelConceptVariant,
   type IntelKpi,
-  type IntelPipelineStage,
 } from '../../ipc/api';
+import { useIntelPipeline } from '../../hooks/useIntelPipeline';
+import { ProofMark, humanizeReason } from '../shared/ProofMarks';
 import { btnPrimary, inputClass } from '../layout/Modal';
 import { cn } from '../../lib/utils';
 import { toast, toastError } from '../../stores/uiStore';
 
 /** Proof marks for gate state — the marks a proof reader leaves in a margin:
- *  ✓ signed off, ● awaiting signature, — not yet reached. */
-function ProofMark({ status }: { status: IntelPipelineStage['status'] }) {
-  const mark = status === 'PASSED' ? '✓' : status === 'GATED' ? '●' : '—';
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        'w-4 text-center text-xs leading-5',
-        status === 'PASSED' && 'text-ok',
-        status === 'GATED' && 'text-accent',
-        status !== 'PASSED' && status !== 'GATED' && 'text-mut',
-      )}
-    >
-      {mark}
-    </span>
-  );
-}
+ *  ✓ signed off, ● awaiting signature, — not yet reached. Lives in
+ *  shared/ProofMarks.tsx since Phase 1 so the header strip and banner reuse
+ *  the exact same vocabulary without importing this lazy chunk. */
 
 function KpiRow({ name, kpi }: { name: string; kpi: IntelKpi }) {
   const pct = Math.round(kpi.score);
@@ -105,19 +90,8 @@ function FindingRow({ finding }: { finding: ContinuityFinding }) {
 }
 
 /** Gate reasons come from the core in command-speak ("run intel_market_analyze").
- *  The buttons below already name the action — strip the command noise here and
- *  speak in the user's terms; unknown dynamic reasons pass through cleaned. */
-function humanizeReason(reason: string): string {
-  const cleaned = reason
-    .replace(/\s*\([a-z_]+\)$/g, '')
-    .replace(/\s—\srun\s+[a-z_]+/g, '')
-    .replace(/\s—\s[a-z_]+\s+then\s+[a-z_]+$/g, '')
-    .replace(/—\s*target\s*≥/g, '— target is at least')
-    .replace(/^no\s/, 'No ')
-    .replace(/^only\s/, 'Only ')
-    .replace(/^nothing\s/, 'Nothing ');
-  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
-}
+ *  Mapping lives in shared/ProofMarks.tsx since Phase 1 (reused by the
+ *  ModeBanner for blocked stages). */
 
 /** Stage ids whose action row is rendered inline under the stage itself. */
 const ACTION_STAGES = new Set([
@@ -137,10 +111,20 @@ export function PipelineStudio() {
   const bookId = activeBook?.id ?? null;
 
   const [busy, setBusy] = useState(false);
-  const [pipeline, setPipeline] = useState<{
-    stages: IntelPipelineStage[];
-    summary: { passed: number; total_stages: number; current_stage: string | null; next_action: string };
-  } | null>(null);
+  // Phase 1 (P1.2): one shared subscription — the header PipelineStrip and
+  // the ModeBanner read this same store, so there is no double-fetch and no
+  // private copy of the status here. Approvals go through the guarded
+  // approveStage, so a banner click and a studio click cannot double-apply.
+  const {
+    data: pipeline,
+    error: pipelineError,
+    refresh,
+    focusStage,
+    setFocusStage,
+    approvingStage,
+    approveStage,
+  } = useIntelPipeline();
+  const railRef = useRef<HTMLDivElement | null>(null);
   const [scorecard, setScorecard] = useState<{
     composite_score: number;
     kpis: Record<string, IntelKpi>;
@@ -160,21 +144,22 @@ export function PipelineStudio() {
     results: Array<{ chapter_number: number; editorial_score: number; words: number }>;
   } | null>(null);
 
-  const refreshPipeline = async () => {
-    if (!bookId) return;
-    try {
-      const p = await intelPipelineStatus({ book_id: bookId });
-      setPipeline({ stages: p.stages, summary: p.summary });
-    } catch (e) {
-      toastError('pipeline', e);
-    }
-  };
-
+  // (pipeline status itself comes from the shared useIntelPipeline store)
+  // Phase 1: consume a focus request from the PipelineStrip — route here,
+  // then scroll the focused stage into view and mark it briefly.
   useEffect(() => {
-    if (!bookId) return;
-    void refreshPipeline();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bookId]);
+    if (!focusStage) return;
+    const el = railRef.current?.querySelector(`[data-testid="stage-${CSS.escape(focusStage)}"]`);
+    setFocusStage(null);
+    if (!el) return;
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.classList.add('ring-1', 'ring-accent/60', 'rounded-lg');
+    const t = window.setTimeout(
+      () => el.classList.remove('ring-1', 'ring-accent/60', 'rounded-lg'),
+      2400,
+    );
+    return () => window.clearTimeout(t);
+  }, [focusStage, pipeline, setFocusStage]);
 
   if (!bookId) {
     return (
@@ -211,7 +196,7 @@ export function PipelineStudio() {
                 try {
                   const r = await intelMarketAnalyze({ book_id: bookId });
                   toast('info', `Market analyzed — ${r.genre_label}, audience ${r.audience.core}`);
-                  await refreshPipeline();
+                  await refresh();
                 } catch (e) {
                   toastError('market', e);
                 }
@@ -270,7 +255,7 @@ export function PipelineStudio() {
                                 concept_id: concepts.indexOf(c) + 1,
                               });
                               toast('info', 'Concept selected');
-                              await refreshPipeline();
+                              await refresh();
                             } catch (e) {
                               toastError('select', e);
                             }
@@ -311,7 +296,7 @@ export function PipelineStudio() {
                         chapter_number: Number(draftChapter) || 1,
                       });
                       toast('info', `Drafted chapter ${r.chapter_number} — ${r.segments_appended} segments via ${r.backend}`);
-                      await refreshPipeline();
+                      await refresh();
                     } catch (e) {
                       toastError('draft', e);
                     }
@@ -347,7 +332,7 @@ export function PipelineStudio() {
                       })),
                     });
                     toast('info', `Manuscript analyzed — average ${r.avg_editorial_score} over ${r.chapters_analyzed} chapters`);
-                    await refreshPipeline();
+                    await refresh();
                   } catch (e) {
                     toastError('edit', e);
                   }
@@ -397,7 +382,7 @@ export function PipelineStudio() {
                       'info',
                       `Chapter ${r.chapter_number}: hook ${v.opening_hook ? 'holds' : 'weak'}, affect ${v.emotional_investment ? 'present' : 'thin'}, curiosity ${v.curiosity_rate ? 'live' : 'flat'}, pull ${v.chapter_end_pull ? 'strong' : 'soft'}`,
                     );
-                    await refreshPipeline();
+                    await refresh();
                   } catch (e) {
                     toastError('engagement', e);
                   }
@@ -426,7 +411,7 @@ export function PipelineStudio() {
                     findings: r.findings,
                   });
                   toast('info', `Continuity ${r.verdict} — ${r.counts.revise} to revise, ${r.counts.warn} warnings`);
-                  await refreshPipeline();
+                  await refresh();
                 } catch (e) {
                   toastError('continuity', e);
                 }
@@ -461,7 +446,7 @@ export function PipelineStudio() {
           disabled={busy}
           onClick={() =>
             run(async () => {
-              await refreshPipeline();
+              await refresh();
               toast('info', 'Pipeline refreshed');
             })
           }
@@ -473,7 +458,7 @@ export function PipelineStudio() {
     >
       <div className="mx-auto w-full max-w-3xl grid gap-12 px-6 py-8">
         {/* The running order — one typographic spine, no boxes. */}
-        <section aria-label="Production stages">
+        <section aria-label="Production stages" ref={railRef}>
           <h2 className="font-literary text-base text-ink">
             Production stages
             {pipeline ? (
@@ -527,20 +512,17 @@ export function PipelineStudio() {
                         <button
                           type="button"
                           className={cn(btnPrimary, 'text-2xs px-2.5 py-1')}
-                          disabled={busy}
+                          disabled={busy || approvingStage !== null}
+                          data-testid={`approve-${s.stage}`}
                           onClick={() =>
                             run(async () => {
-                              try {
-                                await intelStagePass({ book_id: bookId, stage: s.stage });
-                                toast('info', `${s.label} approved`);
-                                await refreshPipeline();
-                              } catch (e) {
-                                toastError('stage', e);
-                              }
+                              // Shared guarded mutation — identical payload to
+                              // the ModeBanner; a gate cannot be signed twice.
+                              await approveStage(s.stage);
                             })
                           }
                         >
-                          Approve stage
+                          {approvingStage === s.stage ? 'Signing…' : 'Approve stage'}
                         </button>
                       </div>
                     ) : null}
@@ -561,10 +543,16 @@ export function PipelineStudio() {
               );
             })}
           </ol>
+          {pipelineError ? (
+            <p className="mt-3 text-2xs text-warn leading-relaxed" data-testid="pipeline-status-error">
+              Status refresh failed — {pipelineError.code}. Showing the last good reading; the gates
+              never fake a pass. Retry with the Refresh button.
+            </p>
+          ) : null}
           {pipeline ? (
             <p className="mt-3 text-2xs text-mut leading-relaxed">{pipeline.summary.next_action}</p>
           ) : (
-            <p className="mt-3 text-2xs text-mut">Reading the gates…</p>
+            <p className="mt-3 text-2xs text-mut">{pipelineError ? 'Pipeline status unavailable.' : 'Reading the gates…'}</p>
           )}
         </section>
 
