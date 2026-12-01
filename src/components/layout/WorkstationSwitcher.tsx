@@ -32,6 +32,8 @@ import { cn, IS_MAC, MOD_KEY, plural } from '../../lib/utils';
 import { SettingsPopover } from './SettingsPopover';
 import { useDismiss } from '../../hooks/useDismiss';
 import { useConfirmStore } from '../../stores/confirmStore';
+import { DriverToggle } from './DriverToggle';
+import { PipelineStrip } from './PipelineStrip';
 
 const STUDIOS: Array<{ id: StudioId; label: string; icon: typeof BookOpen }> = [
   { id: 'novel', label: 'Novel', icon: BookOpen },
@@ -314,6 +316,12 @@ export function WorkstationSwitcher() {
           </div>
         ))}
       </nav>
+
+      {/* Phase 1: the reversible execution-driver switch (P1.1) and the
+          always-visible pipeline strip (P1.2) live beside the studio
+          switcher — chrome only, neither triggers stage runs itself. */}
+      <DriverToggle />
+      <PipelineStrip />
 
       {/* Right cluster */}
       <div className="ml-auto flex items-center gap-2.5">
