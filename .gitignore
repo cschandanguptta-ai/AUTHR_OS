@@ -20,3 +20,7 @@ src-tauri/target/
 
 # crash dumps
 /core
+
+# Python bytecode (pytest regenerates locally — T-18)
+__pycache__/
+*.pyc
