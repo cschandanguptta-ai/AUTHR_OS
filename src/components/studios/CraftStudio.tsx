@@ -196,8 +196,8 @@ export function CraftStudio() {
   }, [book]);
 
   /** Phase 1 (P1.4): persist a words-per-chapter target through the existing
-n   *  book_update command. Numeric override validated client-side (200 to
-n   *  500,000); the command is the only call — no craft apply, no scaffold,
+   *  book_update command. Numeric override validated client-side (200 to
+   *  500,000); the command is the only call — no craft apply, no scaffold,
    *  no KDP artifact is regenerated. */
   const applyChapterTarget = async (words: number) => {
     if (!book) return;
@@ -413,8 +413,7 @@ n   *  500,000); the command is the only call — no craft apply, no scaffold,
             {selectedPersona && (
               <p className="text-2xs text-mut leading-snug">
                 <span className="text-ink font-semibold">{selectedPersona.label}</span> ·{' '}
-                {selectedPersona.pov} · {selectedPersona.tense} · {selectedPersona.pacing} —{'
-                '}
+                {selectedPersona.pov} · {selectedPersona.tense} · {selectedPersona.pacing} —{' '}
                 {selectedPersona.directive}
               </p>
             )}
