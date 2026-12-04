@@ -1,0 +1,6 @@
+canary line 1
+  * continuation with leading spaces and asterisk
+line with em-dash and jsx spacing —{' '} pattern
+"double quotes" and 'single quotes' and `backticks`
+unicode: ✓ ● · ≤ ≈ — … →
+trailing newline follows
