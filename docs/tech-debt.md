@@ -108,11 +108,16 @@ labeled. IDs are stable for reference from other docs and commits.
 - **Direction**: CI must rebuild before test runs; consider LFS or a release
   artifact instead of git (needs human call — `open-questions.md Q-5`).
 
-## T-14 — No CI pipeline in-repo
-- **Where**: no `.github/`, no CI config files (verified `2026-11-08`).
-- **Impact**: the "168 green" state exists only as `test_results.json` +
-  docs; nothing enforces it per commit.
-- **Direction**: wire the §6 recipe from `docs/testing.md` into CI.
+## T-14 — No CI pipeline in-repo — RESOLVED 2026-11-30
+- **Where (was)**: no `.github/`, no CI config files (verified `2026-11-08`).
+- **Impact (was)**: the "168 green" state existed only as `test_results.json`
+  + docs; nothing enforced it per commit.
+- **Resolution**: in-repo CI ships (`.github/workflows/ci.yml`,
+  `release.yml`): `web` gate (npm ci + `tsc --noEmit` + vite build), `core`
+  (clippy `-D warnings`, cargo unit tests, release-binary build, pytest
+  E2E/contract tiers, §14 forensics mock|stub|TODO|FIXME = 0), `secaudit`
+  (cargo audit against the RustSec DB), plus a dependency audit. The §6
+  recipe from `docs/testing.md` is wired in.
 
 ## T-15 — v1.6 provider surface shipped without docs or UI — RESOLVED 2026-11-09
 - **Where (was)**: `providers.rs` + `provider_get/set/test` landed in commit
