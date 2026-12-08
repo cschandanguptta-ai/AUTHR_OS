@@ -1,11 +1,27 @@
-import { useCallback, useRef } from 'react';
-import { BookOpen, Minimize2 } from 'lucide-react';
+import { lazy, Suspense, useCallback, useRef } from 'react';
+import { BookOpen, Loader2, Minimize2 } from 'lucide-react';
 import { useWorkspaceStore, PANE_DEFAULTS, type PaneKey } from '../../stores/workspaceStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { StudioShell } from '../shared/StudioShell';
 import { ProjectBinder } from './ProjectBinder';
 import { DynamicInspector } from './DynamicInspector';
-import { LexicalCanvas } from '../editor/LexicalCanvas';
+
+// Latency workstream (Phase 2): the lexical editor framework is the heaviest
+// dependency in the app — keeping it out of the eager index chunk lets the
+// cockpit chrome (binder, inspector, header) paint before the editor streams
+// in. Everything is local in the packaged desktop build, so the suspense gap
+// is a frame, not a fetch. The fallback matches the canvas pane's styling.
+const LexicalCanvas = lazy(() =>
+  import('../editor/LexicalCanvas').then((m) => ({ default: m.LexicalCanvas })),
+);
+
+function CanvasFallback() {
+  return (
+    <div className="flex-1 flex items-center justify-center anim-fade" aria-label="Loading editor">
+      <Loader2 size={16} className="text-mut animate-spin" />
+    </div>
+  );
+}
 
 function SplitHandle({
   pane,
@@ -89,7 +105,9 @@ export function Cockpit() {
     // build stranded users here with no visible exit.
     return (
       <div className="flex-1 min-h-0 relative anim-fade">
-        <LexicalCanvas />
+        <Suspense fallback={<CanvasFallback />}>
+          <LexicalCanvas />
+        </Suspense>
         <button
           type="button"
           onClick={() => setTypewriterMode(false)}
@@ -129,7 +147,9 @@ export function Cockpit() {
       )}
 
       <section className="flex-1 min-w-0 flex flex-col min-h-0 relative" aria-label="Manuscript canvas">
-        <LexicalCanvas />
+        <Suspense fallback={<CanvasFallback />}>
+          <LexicalCanvas />
+        </Suspense>
       </section>
 
       {inspectorOpen && (
