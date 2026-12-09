@@ -148,6 +148,61 @@ labeled. IDs are stable for reference from other docs and commits.
   untracked (drop-zone, gitignored, files kept on disk), `.env` removed,
   `download/README.md` rewritten as a deliverables index.
 
+## T-17 — Lexical editor rode in the eager index chunk — RESOLVED 2026-12-02
+- **Where (was)**: `src/components/layout/Cockpit.tsx` imported
+  `LexicalCanvas` statically, so the editor framework — the heaviest
+  dependency in the app — loaded in the eager index chunk (596.6 kB raw /
+  177.9 kB gzip, over vite's 500 kB warning) before first paint.
+- **Resolution**: lazy boundary + a styled `CanvasFallback` in Cockpit —
+  the cockpit chrome paints first and the editor streams in (in the
+  packaged desktop build the chunk is local, so the gap is a frame).
+  Measured with `npm run build`: index 431.9 kB raw / 126.7 kB gzip
+  (−27.6 % / −28.8 %); the editor is its own `LexicalCanvas` chunk
+  (164.1 kB raw / 53.7 kB gzip). Gates re-run clean (build + 249 pytest).
+  Workerization check: the other frontend hot path (word counting) was
+  already off-thread (`src/workers/textStats.worker.ts`, shared instance
+  via `useChapterStats`); no further worker candidates in the tree — heavy
+  work is Rust-side.
+
+## T-18 — Python bytecode tracked in git — RESOLVED 2026-12-02
+- **Where (was)**: 61 `tests/**/__pycache__/*.pyc` files tracked, and
+  `.gitignore` had no `__pycache__/` entry — every pytest run rewrote
+  bytecode and dirtied the tree (stale-bytecode churn; a tracked `.pyc`
+  can mask a source edit wherever the import cache is trusted).
+- **Resolution**: all tracked bytecode untracked, `.gitignore` now covers
+  `__pycache__/` and `*.pyc`. No behavior change — pytest regenerates
+  bytecode locally on demand.
+
+## T-19 — Legacy `frontend/` tree (old console generation) tracked in git — RESOLVED 2026-12-02
+- **Where (was)**: `frontend/` — a diverged previous-generation workspace
+  (React 18-era console UI with its own `package.json` / vite / vitest,
+  flat `api.ts` / `transport.ts` / `mock.ts`, `ConsoleWorkstation.tsx`;
+  51 tracked files, 377 kB). Referenced by nothing that ships: root
+  `tsconfig.json` includes only `src`, `index.html` mounts
+  `/src/main.tsx`, `tauri.conf.json` builds from `../dist`, CI mentions
+  "frontend" only in prose, and no test reads the tree. Stale doc sections
+  still described it (DESKTOP_SHELL.md diagram, parity and demo blocks;
+  COCKPIT.md Testing and Browser-demo) and even cited test tiers
+  (`tier5_desktop_shell`, `tier6_cockpit`) that do not exist in the
+  current tree.
+- **Resolution**: the tree is deleted (recoverable at `c8cbcf3`); the doc
+  sections were rewritten to the current truth (`src/` React 19,
+  `src/ipc/bridge.ts`, dev bridge spawns the real release binary over
+  `POST /api/ipc`, 4-tier pytest suite). Coverage note: the removed vitest
+  suite tested only the legacy tree; the current frontend is locked by the
+  binary-level contract suite (249 tests) plus Gate A — a frontend unit
+  tier remains a documented seam, not silently dropped coverage.
+
+## T-20 — DESKTOP_SHELL.md needs a depth pass against the current tree
+- **Where**: `docs/DESKTOP_SHELL.md` — the `frontend/` references and the
+  nonexistent-tier claims were corrected (T-19), but the document still
+  carries pre-restructure specifics (command counts, `×41` diagram line,
+  `tauri_shell/commands.rs` path) that were not re-verified in the Phase-2
+  pass.
+- **Direction**: regenerate the document's counts and paths from the live
+  tree (`src-tauri/src/shell/`, `src/ipc/`) the way T-7 did for
+  README/`main.rs` — generated, not hand-edited.
+
 ## Scaling limits (documented, by design)
 - One SQLite file per project; no multi-user concurrency (lease = single
   writer).
