@@ -8,10 +8,10 @@ production frontend — plus a fifth test tier that pins all of it.
 
 ```
 ┌────────────────────────────────────────────────────────────────────┐
-│  frontend/ (React 18 + TypeScript + Vite)                          │
+│  src/      (React 19 + TypeScript + Vite)                          │
 │    console UI: resource panels · FTS search · git · security       │
-│    transport.ts ── invoke(cmd, {payload}) ─▶ envelope back         │
-│        │ (browser preview falls back to mock.ts fixture bundle)    │
+│    ipc/bridge.ts ─ invoke(cmd, {payload}) ─▶ envelope back         │
+│        │ (plain-browser dev runs the real core via the bridge)     │
 ├────────────────────────────────────────────────────────────────────┤
 │  tauri_shell (src-tauri, feature = "desktop")                      │
 │    #[tauri::command] ×41  ──▶  ipc::dispatch  ──▶  ipc::handlers   │
@@ -33,9 +33,9 @@ validation, `unknown IPC command` envelope); the Phase 1 suite froze this.
 
 The `ipc_command!` macro in `tauri_shell/commands.rs` stringifies its
 identifier into the dispatched command name, making wrapper/command drift
-impossible by construction; `tests/tier5_desktop_shell` enforces parity
-across Rust, the frontend catalog (`frontend/src/api.ts`), and the mock
-transport.
+impossible by construction; the contract/E2E suite (`tests/`, four tiers,
+249 tests) locks the frontend catalog (`src/ipc/api.ts`) to the Rust
+dispatch surface.
 
 ## Desktop session model
 
@@ -123,18 +123,19 @@ because they own the long-lived session instead of a one-shot root.
 
 ## Frontend
 
-React 18 + TypeScript + Vite, no UI framework. Layout: top bar (mount /
-unmount, keychain + mode badges), sidebar (manuscript + introspection
-panels), schema-driven resource tables for all six entity domains, FTS5
-search, git history, security/sandbox inspector, and a right-hand inspector
-showing the raw envelope of the last command plus the live event log.
+React 19 + TypeScript + Vite, no UI framework, under the repo-root `src/`
+tree (`src/components/`, `src/stores/`, `src/ipc/bridge.ts`). Layout: top
+bar (mount / unmount, keychain + mode badges), sidebar (manuscript +
+introspection panels), schema-driven resource tables for all six entity
+domains, FTS5 search, git history, security/sandbox inspector, and a
+right-hand inspector showing the raw envelope of the last command plus the
+live event log.
 
-**Demo mode:** `window.__TAURI_INTERNALS__` detection switches the transport
-(`frontend/src/transport.ts`). Outside the webview, `mock.ts` serves an
-in-memory fixture bundle implementing the entire 37-command surface with
-frozen envelope semantics — so `npm run dev` in any browser, UI tests, and
-screenshots work without the Rust shell. Native mode uses
-`@tauri-apps/api` + `@tauri-apps/plugin-dialog` for the bundle picker.
+**Dev mode:** outside the webview, the browser dev bridge
+(`scripts/ipc-proxy.mjs`) spawns the real release binary over
+`POST /api/ipc` — so `npm run dev` in any browser drives the full IPC
+surface without Tauri. Native mode uses `@tauri-apps/api` +
+`@tauri-apps/plugin-dialog` for the bundle picker.
 
 ## Build matrix
 
@@ -144,8 +145,8 @@ Prerequisites: Rust (stable) + Node ≥ 20. WebView runtime: WebView2
 ### Windows
 
 ```powershell
-npm --prefix frontend install
-npm --prefix frontend run build
+npm install
+npm run build
 cargo build --release --features desktop        # or: cargo tauri build
 # installer: src-tauri/target/release/bundle/nsis/AUTHR_OS_3.1.0_x64-setup.exe
 ```
@@ -156,7 +157,7 @@ produces MSI (WiX) and NSIS setups; signing hooks live in `tauri.conf.json`.
 ### macOS
 
 ```bash
-npm --prefix frontend install && npm --prefix frontend run build
+npm install && npm run build
 cargo build --release --features desktop        # or: cargo tauri build
 # .app / .dmg under src-tauri/target/release/bundle/
 ```
@@ -168,7 +169,7 @@ it — this is why headless CI builds only the CLI):
 
 ```bash
 sudo apt install libwebkit2gtk-4.1-dev build-essential libssl-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
-npm --prefix frontend install && npm --prefix frontend run build
+npm install && npm run build
 cargo build --release --features desktop        # or: cargo tauri build
 # .deb / .rpm / AppImage under src-tauri/target/release/bundle/
 ```
@@ -185,20 +186,20 @@ AUTHR_BIN=src-tauri/target/release/authr python3 tests/run_e2e.py   # 117 tests
 
 ```bash
 cargo tauri dev        # hot-reloads the Vite frontend + rebuilds the shell
-npm --prefix frontend run dev   # browser demo (mock bundle, no Rust needed)
+npm run dev            # browser demo (real binary via the dev bridge, no Rust build needed)
 ```
 
-## Test layout (Tier 5)
+## Test layout
 
-| File | Scope |
-| --- | --- |
-| `test_t5_tauri_config.py` | conf schema, CSP, capabilities, icons, feature gating, headless session module |
-| `test_t5_command_parity.py` | dispatch ↔ Tauri wrappers ↔ frontend catalog ↔ mock coverage |
-| `test_t5_frontend_artifacts.py` | dist build integrity, no dev URLs/secrets, docs presence |
+The contract/E2E suite lives in `tests/` as four tiers, run with
+`python3 -m pytest tests/ -q` against the compiled release binary
+(`authr_bin` fixture); the frontend's type and build gates run in CI
+(Gate A: `tsc --noEmit` + vite build). Historical tier files for the
+removed desktop-shell tiers (`test_t5_*`, `test_t6_*`) no longer exist —
+the current suite is the 4-tier, 249-test matrix documented in
+`docs/COCKPIT.md`.
 
-Phase 3 adds Tier 6 (`tests/tier6_cockpit/`): dist markers for the cockpit /
-studios, the dependency surface, a live `segment_reorder` CLI smoke, the
-Vitest unit run and documentation binding — see `docs/COCKPIT.md`.
-
-Full suite: **125 E2E tests** (101 frozen Phase 1 + 16 Phase 2 + 8 Phase 3)
-plus 48 Vitest unit tests and 14 Rust unit tests (`cargo test --lib`).
+Full suite: **249 E2E/contract tests** in four tiers; the legacy Vitest
+unit tier was removed together with the old-generation `frontend/` tree
+(tech-debt T-19) — frontend behavior is locked by the binary-level
+contract suite plus Gate A.
